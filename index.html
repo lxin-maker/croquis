@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>인물 크로키 - 사진을 손그림으로</title>
+<meta name="description" content="인물 사진을 크로키로 바꿔 바로 인쇄하세요. 사진은 서버로 전송되지 않습니다.">
+<meta property="og:title" content="인물 크로키">
+<meta property="og:description" content="인물 사진을 크로키로 바꿔 바로 인쇄하세요.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✏️</text></svg>">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#ecebe7;color:#222}
+main{display:flex;gap:16px;padding:16px;max-width:1200px;margin:auto;align-items:flex-start}
+aside{width:290px;flex:none;background:#fff;border-radius:12px;padding:18px}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{margin:0 0 14px;color:#666;font-size:13px}
+label{display:block;font-size:13px;margin:12px 0 4px;font-weight:600}
+input[type=range],select{width:100%}
+select{padding:7px;font-size:14px}
+button{width:100%;padding:11px;margin-top:8px;font-size:15px;border-radius:8px;border:1px solid #bbb;background:#fff;cursor:pointer}
+button.pri{background:#222;color:#fff;border-color:#222}
+button:disabled{opacity:.4;cursor:default}
+#drop{display:block;border:2px dashed #999;border-radius:10px;padding:18px;text-align:center;cursor:pointer;font-weight:400}
+#drop:focus-within,#drop.over{border-color:#222;background:#f3f3f0}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#stage{flex:1;min-width:0;min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+canvas{max-width:100%;max-height:85vh;background:#fff;box-shadow:0 3px 18px #0002;display:none}
+#msg{color:#666;font-size:14px}
+#printImg{display:none;max-width:100%;max-height:85vh;background:#fff;box-shadow:0 3px 18px #0002}
+#inapp{display:none;background:#fff3c4;padding:12px 16px;font-size:14px;text-align:center}
+fieldset{border:1px solid #ddd;border-radius:10px;margin:14px 0 0;padding:4px 12px 10px}
+.chk{margin:0;display:flex;gap:6px;align-items:center}
+footer{font-size:12px;color:#777;text-align:center;padding:8px 16px 20px}
+@media(max-width:720px){main{flex-direction:column;align-items:stretch}aside{width:auto}#stage{min-height:40vh}}
+@media print{
+  html,body{margin:0;padding:0;background:#fff}
+  aside,#msg,#inapp,footer{display:none!important}
+  main,#stage{display:block;margin:0;padding:0;max-width:none;min-height:0}
+  #printImg{display:block!important;box-shadow:none;max-width:none;max-height:none;width:100%;height:96vh;object-fit:contain;break-inside:avoid}
+}
+</style>
+<style id="pageStyle">@page{size:A4 portrait;margin:10mm}</style>
+</head>
+<body>
+<div id="inapp" role="alert">앱 안의 브라우저에서는 인쇄와 저장이 안 될 수 있어요. 메뉴에서 <b>다른 브라우저로 열기</b>(Chrome, Safari)를 선택해 주세요.</div>
+<main>
+<aside>
+  <h1>인물 크로키</h1>
+  <p class="sub">사진은 이 기기 안에서만 처리되고 어디에도 전송되지 않습니다.</p>
+  <label id="drop">📷 사진 선택<br><small>끌어다 놓기 · 붙여넣기 가능</small><input type="file" id="file" accept="image/*"></label>
+  <label for="style">스타일</label>
+  <select id="style">
+    <option value="croquis">크로키 (빠른 연필선)</option>
+    <option value="line">깔끔한 선화</option>
+  </select>
+  <label for="ink">색</label>
+  <select id="ink">
+    <option value="#222222">연필 흑색</option>
+    <option value="#8a3b24">콩테 적갈색</option>
+    <option value="#4a3524">세피아</option>
+    <option value="#1d3461">남색 펜</option>
+  </select>
+  <label for="detail">세밀함</label><input type="range" id="detail" min="0" max="100" value="55">
+  <label for="weight">선 굵기</label><input type="range" id="weight" min="50" max="220" value="110">
+  <label for="shade">명암</label><input type="range" id="shade" min="0" max="100" value="45">
+  <label for="fade">배경 흐리게 (중앙 인물 강조)</label><input type="range" id="fade" min="0" max="100" value="35">
+  <label for="size">해상도 (긴 변)</label>
+  <select id="size"><option value="2600">2600px (빠름)</option><option value="4000">4000px</option><option value="5000" selected>5000px (고화질)</option></select>
+  <fieldset>
+    <legend><label class="chk"><input type="checkbox" id="color" checked> 채색하기</label></legend>
+    <label for="amount">색 농도</label><input type="range" id="amount" min="0" max="100" value="65">
+    <label for="sat">채도</label><input type="range" id="sat" min="0" max="200" value="110">
+    <label for="bright">밝기</label><input type="range" id="bright" min="-40" max="40" value="5">
+    <label for="contrast">색 명암 (대비)</label><input type="range" id="contrast" min="50" max="170" value="105">
+    <label for="bleed">색 번짐</label><input type="range" id="bleed" min="0" max="100" value="30">
+    <button id="auto" type="button">✨ 자동 채색</button>
+    <small id="note">사진을 넣으면 색 설정을 자동으로 맞춥니다.</small>
+  </fieldset>
+  <button id="again" disabled>다시 그리기 (선 느낌 바꾸기)</button>
+  <button id="print" class="pri" disabled>🖨️ A4로 인쇄</button>
+  <button id="save" disabled>이미지 저장·공유</button>
+</aside>
+<section id="stage">
+  <div id="msg" role="status">왼쪽에서 인물 사진을 선택하세요.</div>
+  <canvas id="out"></canvas>
+  <img id="printImg" alt="크로키 결과">
+</section>
+</main>
+<footer>사진은 내 기기에서만 처리되며 수집·저장하지 않습니다. 다른 사람의 사진은 동의를 받고 사용하세요.</footer>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id), out=$('out'), lines=document.createElement('canvas'), ctx=lines.getContext('2d'), octx=out.getContext('2d');
+let job=0,result=null,colorTimer=0,fade=0;
+let W=0,H=0,gray=null,photo=null,seed=1,timer=0,loaded=false;
+
+function blur(src,sigma){
+  const r=Math.max(1,Math.ceil(sigma*2.5)),k=[];let s=0;
+  for(let i=-r;i<=r;i++){const v=Math.exp(-i*i/(2*sigma*sigma));k.push(v);s+=v}
+  for(let i=0;i<k.length;i++)k[i]/=s;
+  const t=new Float32Array(W*H),d=new Float32Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0;for(let i=-r;i<=r;i++){const X=x+i<0?0:x+i>=W?W-1:x+i;a+=src[y*W+X]*k[i+r]}t[y*W+x]=a}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0;for(let i=-r;i<=r;i++){const Y=y+i<0?0:y+i>=H?H-1:y+i;a+=t[Y*W+x]*k[i+r]}d[y*W+x]=a}
+  return d;
+}
+
+function load(file){
+  if(!file||!file.type.startsWith('image/')){$('msg').textContent='이미지 파일을 선택해 주세요.';return}
+  const url=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>{
+    photo=img;loaded=true;URL.revokeObjectURL(url);autoColor();
+    document.querySelector('#pageStyle').textContent=`@page{size:A4 ${img.naturalWidth>img.naturalHeight?'landscape':'portrait'};margin:10mm}`;
+    schedule();
+  };
+  img.onerror=()=>{$('msg').textContent='이 사진은 열 수 없어요. JPG나 PNG로 바꿔 주세요. (HEIC는 브라우저에 따라 안 열립니다)';URL.revokeObjectURL(url)};
+  img.src=url;
+}
+
+function prepare(){
+  const long=Math.max(photo.naturalWidth,photo.naturalHeight);
+  // 작은 사진을 지나치게 늘리지 않음
+  const target=Math.min(1100+1100*$('detail').value/100,Math.max(1100,long*1.5));
+  const s=target/long;
+  W=Math.round(photo.naturalWidth*s);H=Math.round(photo.naturalHeight*s);
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(photo,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data;
+  gray=new Float32Array(W*H);const hist=new Array(256).fill(0);
+  for(let i=0;i<W*H;i++){const v=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];gray[i]=v/255;hist[v|0]++}
+  const pct=p=>{let n=0;for(let i=0;i<256;i++){n+=hist[i];if(n>=W*H*p)return i/255}return 1};
+  const lo=pct(.01),range=Math.max(.15,pct(.99)-lo);
+  for(let i=0;i<W*H;i++)gray[i]=Math.min(1,Math.max(0,(gray[i]-lo)/range));
+}
+
+function setButtons(on){['again','print','save'].forEach(i=>$(i).disabled=!on)}
+function schedule(){
+  if(!loaded)return;
+  job++;clearTimeout(colorTimer);setButtons(false);$('msg').textContent='그리는 중…';
+  clearTimeout(timer);timer=setTimeout(render,80);
+}
+
+function render(){
+  let st=seed*2654435761>>>0;
+  const rnd=()=>{st=(st+0x6D2B79F5)>>>0;let t=st;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+  fade=$('fade').value/100;
+  const detail=$('detail').value/100,weight=$('weight').value/100,shade=$('shade').value/100,ink=$('ink').value;
+  prepare();
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+  let K=+$('size').value/Math.max(W,H);
+  if(ios)K=Math.min(K,Math.sqrt(16700000/(W*H))*.999); // iPhone 캔버스 한도
+  const u=Math.max(W,H)/1300, thin=u*(1.15-.2*detail);
+  lines.width=Math.round(W*K);lines.height=Math.round(H*K);
+  ctx.setTransform(K,0,0,K,0,0);
+
+  // 중앙에서 멀어질수록 옅게 (인물 강조)
+  const focus=(x,y)=>focusAt(x/W,y/H);
+
+  const sigma=(2-.9*detail)*u;
+  const g1=blur(gray,sigma),g2=blur(gray,sigma*1.6);
+  const edge=new Float32Array(W*H);
+  for(let i=0;i<W*H;i++)edge[i]=Math.max(0,.985*g2[i]-g1[i]);
+  // 사진마다 선명도가 달라서, 윤곽 세기의 상위 비율로 기준을 정함
+  const samples=[];for(let i=0;i<W*H;i+=7)samples.push(edge[i]);samples.sort((p,q)=>q-p);
+  const hi=Math.min(.02,Math.max(.0025,samples[Math.floor(samples.length*(.04+.06*detail))])), lo=hi*.45;
+
+  if($('style').value==='line'){
+    const small=document.createElement('canvas');small.width=W;small.height=H;
+    const sg=small.getContext('2d'),id=sg.createImageData(W,H),d=id.data;
+    const n=parseInt(ink.slice(1),16),rgb=[n>>16,n>>8&255,n&255];
+    const tone=blur(gray,2*u);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const i=y*W+x;
+      let a=Math.min(1,Math.max(0,(edge[i]-hi*.6)/(hi*1.3))*weight);
+      a=Math.max(a,Math.max(0,.55-tone[i])*shade*1.2);
+      a*=focus(x,y);
+      for(let c=0;c<3;c++)d[i*4+c]=rgb[c];
+      d[i*4+3]=a*255;
+    }
+    sg.putImageData(id,0,0);ctx.imageSmoothingQuality='high';ctx.drawImage(small,0,0,W,H);
+    done();return;
+  }
+
+  // 외곽선 방향장 (structure tensor)
+  const base=blur(gray,1.5),jxx=new Float32Array(W*H),jyy=new Float32Array(W*H),jxy=new Float32Array(W*H);
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+    const i=y*W+x,gx=base[i+1]-base[i-1],gy=base[i+W]-base[i-W];
+    jxx[i]=gx*gx;jyy[i]=gy*gy;jxy[i]=gx*gy;
+  }
+  const a=blur(jxx,5*u),b=blur(jyy,5*u),c=blur(jxy,5*u),angle=new Float32Array(W*H);
+  for(let i=0;i<W*H;i++)angle[i]=.5*Math.atan2(2*c[i],a[i]-b[i])+Math.PI/2;
+
+  ctx.strokeStyle=ink;ctx.lineCap='round';ctx.lineJoin='round';
+
+  // 1) 명암: 어두운 곳에 빗금
+  if(shade>0){
+    const tone=blur(gray,6*u);
+    const hatch=(ang,thr,gap,alpha)=>{
+      const dx=Math.cos(ang),dy=Math.sin(ang);
+      for(let y=0;y<H;y+=gap)for(let x=0;x<W;x+=gap){
+        const px=x+(rnd()-.5)*gap,py=y+(rnd()-.5)*gap;
+        const i=Math.min(H-1,Math.max(0,py|0))*W+Math.min(W-1,Math.max(0,px|0));
+        const dark=thr-tone[i];
+        if(dark<=0)continue;
+        const len=(12+rnd()*16)*u;
+        ctx.globalAlpha=Math.min(1,alpha*(.35+dark*2))*shade*focus(px,py);
+        ctx.lineWidth=.75*thin*weight;
+        ctx.beginPath();ctx.moveTo(px-dx*len/2,py-dy*len/2);
+        ctx.quadraticCurveTo(px+(rnd()-.5)*3,py+(rnd()-.5)*3,px+dx*len/2,py+dy*len/2);ctx.stroke();
+      }
+    };
+    hatch(-Math.PI/4,.58,Math.round(7*u),.55);
+    hatch(Math.PI/5,.25,Math.round(8*u),.5);
+  }
+
+  // 2) 윤곽선: 강한 외곽에서 시작해 방향을 따라 긋기
+  const seeds=[];
+  for(let y=2;y<H-2;y+=2)for(let x=2;x<W-2;x+=2){const e=edge[y*W+x];if(e>hi)seeds.push([x,y,e*(.6+rnd()*.8)])}
+  seeds.sort((p,q)=>q[2]-p[2]);
+  const used=new Uint8Array(W*H);
+  const R=detail>.6?2:3;
+  const mark=(x,y)=>{for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const X=(x|0)+i,Y=(y|0)+j;if(X>=0&&Y>=0&&X<W&&Y<H)used[Y*W+X]=1}};
+  const trace=(x,y,sign)=>{
+    const pts=[];let ang=angle[y*W+x],px=Math.cos(ang)*sign,py=Math.sin(ang)*sign,miss=0;
+    for(let s=0;s<45;s++){
+      const i=(y|0)*W+(x|0);
+      let dx=Math.cos(angle[i]),dy=Math.sin(angle[i]);
+      if(dx*px+dy*py<0){dx=-dx;dy=-dy}
+      px=px*.45+dx*.55;py=py*.45+dy*.55;
+      const m=Math.hypot(px,py)||1;px/=m;py/=m;
+      x+=px*3;y+=py*3;
+      if(x<1||y<1||x>=W-1||y>=H-1)break;
+      const j=(y|0)*W+(x|0);
+      if(edge[j]<lo){if(++miss>2)break}else miss=0;
+      if(used[j]&&s>2)break;
+      pts.push([x,y]);
+    }
+    return pts;
+  };
+  const stroke=(pts,width,alpha,jit)=>{
+    const ox=(rnd()-.5)*jit,oy=(rnd()-.5)*jit;
+    ctx.globalAlpha=alpha;ctx.lineWidth=width;
+    ctx.beginPath();ctx.moveTo(pts[0][0]+ox,pts[0][1]+oy);
+    for(let i=1;i<pts.length-1;i++){
+      const p=pts[i],q=pts[i+1];
+      ctx.quadraticCurveTo(p[0]+ox+(rnd()-.5)*jit*.4,p[1]+oy+(rnd()-.5)*jit*.4,(p[0]+q[0])/2+ox,(p[1]+q[1])/2+oy);
+    }
+    const l=pts[pts.length-1];ctx.lineTo(l[0]+ox,l[1]+oy);ctx.stroke();
+  };
+  for(const [x,y,score] of seeds){
+    if(used[y*W+x])continue;
+    const pts=trace(x,y,-1).reverse().concat([[x,y]],trace(x,y,1));
+    pts.forEach(p=>mark(p[0],p[1]));
+    if(pts.length<5-Math.round(detail*2))continue;
+    // 양 끝을 살짝 넘겨 손맛 내기
+    for(const [end,prev] of [[0,1],[pts.length-1,pts.length-2]]){
+      const e=pts[end],p=pts[prev],o=rnd()*1.5;
+      pts[end]=[e[0]+(e[0]-p[0])*o,e[1]+(e[1]-p[1])*o];
+    }
+    const f=focus(x,y),s=Math.min(1,score/(hi*3));
+    stroke(pts,(1+1.5*s)*thin*weight,(.65+.35*s)*f,1.2*u);
+    if(rnd()<.45)stroke(pts,.6*thin*weight,.25*f,4*u);
+  }
+  done();
+}
+
+function focusAt(u,v){
+  const dx=(u-.5)/.5,dy=(v-.46)/.56;
+  return 1-fade*Math.min(1,Math.max(0,(Math.sqrt(dx*dx+dy*dy)-.6)/.55));
+}
+
+// 세 번의 평균 흐림으로 부드럽게 번지는 효과
+function soften(a,w,h,r){
+  const t=new Float32Array(a.length);
+  const pass=(src,dst,len,count,step,line)=>{
+    for(let j=0;j<count;j++){
+      const o=j*line;let sum=0;
+      for(let i=-r;i<=r;i++)sum+=src[o+Math.min(len-1,Math.max(0,i))*step];
+      for(let i=0;i<len;i++){
+        dst[o+i*step]=sum/(2*r+1);
+        sum+=src[o+Math.min(len-1,i+r+1)*step]-src[o+Math.max(0,i-r)*step];
+      }
+    }
+  };
+  for(let n=0;n<3;n++){pass(a,t,w,h,1,w);pass(t,a,h,w,w,1)}
+}
+
+function colorLayer(){
+  const k=Math.min(1,1200/Math.max(photo.naturalWidth,photo.naturalHeight));
+  const w=Math.max(1,Math.round(photo.naturalWidth*k)),h=Math.max(1,Math.round(photo.naturalHeight*k));
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(photo,0,0,w,h);
+  const id=g.getImageData(0,0,w,h),d=id.data,ch=[0,1,2].map(n=>{const a=new Float32Array(w*h);for(let i=0;i<w*h;i++)a[i]=d[i*4+n]/255;return a});
+  const r=Math.round($('bleed').value/100*Math.max(w,h)/150);
+  if(r>0)ch.forEach(a=>soften(a,w,h,r));
+  const amount=$('amount').value/100,sat=$('sat').value/100,bright=$('bright').value/100,con=$('contrast').value/100;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x,lum=.299*ch[0][i]+.587*ch[1][i]+.114*ch[2][i];
+    for(let n=0;n<3;n++){
+      let v=lum+(ch[n][i]-lum)*sat;
+      v=(v-.5)*con+.5+bright;
+      d[i*4+n]=Math.min(255,Math.max(0,v*255));
+    }
+    d[i*4+3]=255*amount*focusAt(x/w,y/h);
+  }
+  g.putImageData(id,0,0);
+  return c;
+}
+
+// 사진의 밝기·대비·색감을 재서 채색 값을 정함
+function autoColor(){
+  const c=document.createElement('canvas');c.width=c.height=120;
+  const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,120,120);g.drawImage(photo,0,0,120,120);
+  const d=g.getImageData(0,0,120,120).data,n=14400;let sum=0,sq=0,chroma=0;
+  for(let i=0;i<n*4;i+=4){
+    const r=d[i]/255,gr=d[i+1]/255,b=d[i+2]/255,l=.299*r+.587*gr+.114*b;
+    sum+=l;sq+=l*l;chroma+=Math.max(r,gr,b)-Math.min(r,gr,b);
+  }
+  const mean=sum/n,std=Math.sqrt(Math.max(0,sq/n-mean*mean));chroma/=n;
+  const set=(id,v,lo,hi)=>$(id).value=Math.round(Math.min(hi,Math.max(lo,v)));
+  set('bright',(.6-mean)*60,-10,22);
+  set('contrast',100*Math.sqrt(.25/Math.max(.05,std)),92,135);
+  set('sat',100*Math.sqrt(.24/Math.max(.02,chroma)),95,155);
+  set('amount',68,0,100);set('bleed',28,0,100);
+  $('note').textContent=chroma<.03?'흑백에 가까운 사진이라 원래 없는 색은 넣을 수 없어요.':'사진에 맞춰 색을 자동으로 설정했어요.';
+}
+
+function compose(){
+  const my=++job,colored=$('color').checked;
+  setButtons(false);$('msg').textContent=colored?'색칠하는 중…':'마무리하는 중…';
+  out.width=lines.width;out.height=lines.height;
+  octx.fillStyle='#fff';octx.fillRect(0,0,out.width,out.height);
+  if(colored){octx.imageSmoothingQuality='high';octx.drawImage(colorLayer(),0,0,out.width,out.height)}
+  octx.drawImage(lines,0,0);
+  out.toBlob(blob=>{
+    if(my!==job)return;
+    if(!blob){$('msg').textContent='이 기기에서는 이 해상도를 만들 수 없어요. 해상도를 낮춰 주세요.';return}
+    result=blob;
+    const img=$('printImg');if(img.src)URL.revokeObjectURL(img.src);
+    img.src=URL.createObjectURL(blob);img.style.display='block';
+    setButtons(true);
+    const small=Math.max(photo.naturalWidth,photo.naturalHeight)<1000;
+    $('msg').textContent=`완성! ${out.width}×${out.height}px`+(small?' · 원본 사진이 작아 거칠 수 있어요.':'');
+  },colored?'image/jpeg':'image/png',.95);
+}
+
+function done(){ctx.globalAlpha=1;compose()}
+
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+['style','ink','detail','weight','shade','fade','size'].forEach(i=>$(i).onchange=schedule);
+$('again').onclick=()=>{seed++;schedule()};
+$('print').onclick=()=>{const p=$('printImg');(p.decode?p.decode():Promise.resolve()).catch(()=>{}).then(()=>window.print())};
+$('save').onclick=async()=>{
+  const ext=result.type==='image/jpeg'?'jpg':'png';
+  const file=new File([result],'croquis.'+ext,{type:result.type});
+  // 휴대폰에서는 공유 창, PC에서는 다운로드
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.download=file.name;a.href=URL.createObjectURL(result);a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+};
+const recolor=()=>{if(!photo||!lines.width)return;job++;setButtons(false);clearTimeout(colorTimer);colorTimer=setTimeout(()=>{if($('msg').textContent!=='그리는 중…')compose()},150)};
+['color','amount','sat','bright','contrast','bleed'].forEach(i=>$(i).onchange=recolor);
+$('auto').onclick=()=>{if(!photo)return;$('color').checked=true;autoColor();recolor()};
+if(/KAKAOTALK|Instagram|FBAN|FBAV|NAVER\(inapp|Line\//i.test(navigator.userAgent))$('inapp').style.display='block';
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
+addEventListener('dragleave',()=>$('drop').classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');load(e.dataTransfer.files[0])});
+addEventListener('paste',e=>{const f=[...e.clipboardData.files][0];if(f)load(f)});
+})();
+</script>
+</body>
+</html>
